@@ -203,6 +203,34 @@ const route = useRoute();
  */
 const playback = useVoicePlayback((playing) => setVoicePlaying(playing));
 
+/**
+ * 浏览器本地朗读兜底：后端 TTS 引擎没配好（默认 edge-tts 在本项目标记为不支持）时，
+ * 前端仍能在「启用语音合成」打开后出声，演示不依赖任何外部服务。
+ * 有后端 voiceUrl 的句子仍优先播后端音频。
+ */
+function stopLocalSpeech(): void {
+  if (typeof window !== "undefined" && "speechSynthesis" in window) {
+    window.speechSynthesis.cancel();
+  }
+}
+
+function speakLocally(text: string): void {
+  if (typeof window === "undefined" || !("speechSynthesis" in window)) return;
+  const clean = text
+    .replace(/【[^】]*】/g, "")
+    .replace(/（[^）]*）/g, "")
+    .trim();
+  if (!clean) return;
+  const utterance = new SpeechSynthesisUtterance(clean);
+  utterance.lang = "zh-CN";
+  utterance.rate = Math.min(2, Math.max(0.5, store.settings.ttsSpeed ?? 1));
+  utterance.onstart = () => setVoicePlaying(true);
+  utterance.onend = () => setVoicePlaying(false);
+  utterance.onerror = () => setVoicePlaying(false);
+  window.speechSynthesis.cancel();
+  window.speechSynthesis.speak(utterance);
+}
+
 const historyOpen = ref(false);
 const finished = ref(false);
 const autoFinish = ref(false);
@@ -410,8 +438,13 @@ watch(
   () => roomStore.cursor,
   (cursor) => {
     playback.stop();
-    const url = roomStore.lines[cursor]?.voiceUrl;
-    if (url) playback.play(url);
+    stopLocalSpeech();
+    const line = roomStore.lines[cursor];
+    if (line?.voiceUrl) {
+      playback.play(line.voiceUrl);
+    } else if (line?.speaker && store.settings.ttsOn) {
+      speakLocally(line.text);
+    }
   },
 );
 watch(
@@ -1019,7 +1052,10 @@ onMounted(async () => {
   void ensureCharactersLoaded();
   // issue #10：开始录音前先停掉正在播的 TTS。注册回调而不是让 ASR 直接 import
   // 播放器——ASR 在 GameDialog 里用，反向依赖会形成环。
-  setStopVoiceBeforeRecording(() => playback.stop());
+  setStopVoiceBeforeRecording(() => {
+    playback.stop();
+    stopLocalSpeech();
+  });
   if (route.query.resume) resumeSession();
   // 直接访问 /interview（没有 session 内容）时兜底建一场，沿用已有 mode（缺省 free）
   if (!store.session.messages.length) {
@@ -1084,6 +1120,7 @@ onBeforeUnmount(() => {
   disposeAudio?.();
   // 先解除 ASR 的回调再释放播放器：顺序反过来的话，回调里拿到的可能是已经销毁的元素
   setStopVoiceBeforeRecording(null);
+  stopLocalSpeech();
   setVoicePlaying(false);
   playback.dispose();
   delete (window as unknown as Record<string, unknown>).__setPresentRoles;

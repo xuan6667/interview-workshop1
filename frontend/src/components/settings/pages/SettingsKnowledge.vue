@@ -148,6 +148,13 @@
               <option value="bm25">关键词</option>
               <option value="vector">语义</option>
             </select>
+            <label
+              class="flex shrink-0 cursor-pointer items-center gap-1 text-[11px] text-white/50"
+              title="调试用：展示未过注入阈值的候选；不影响对话里的实际注入"
+            >
+              <input v-model="loose" type="checkbox" />
+              放开门槛
+            </label>
             <button
               class="btn-sm ml-auto shrink-0"
               :disabled="searching || !query.trim()"
@@ -157,7 +164,11 @@
             </button>
           </div>
           <p class="text-[11px] leading-relaxed text-white/35">
-            范围按语料岗位过滤；模式里「关键词」适合查专有名词，「语义」适合换种说法，「混合」两者取长补短（默认）。
+            {{
+              loose
+                ? "调试模式：展示所有候选（含未过注入阈值的）；对话注入仍按 BM25 ≥ 8 / 向量 ≥ 0.30 过滤。"
+                : "严格模式：只展示会真正注入的片段（BM25 ≥ 8 或向量 ≥ 0.30）。"
+            }}
           </p>
 
           <p v-if="result" class="text-[11px] text-white/40">
@@ -348,6 +359,14 @@ const query = ref("");
 /** 检索范围：空串 = 全部岗位，否则按语料 category 过滤 */
 const scope = ref<"" | "java" | "frontend">("");
 const mode = ref<"hybrid" | "bm25" | "vector">("hybrid");
+/**
+ * 调试开关：勾选后放开阈值，展示所有候选（含未过注入门槛的）。
+ *
+ * <p>默认 false —— 设置页首先要回答的是「这段语料会不会真的被注入」，
+ * 默认显示真实注入结果才对得上对话里的行为；要排查「为什么没命中」时
+ * 再手动勾上，此时页面会明确标注「调试模式」。
+ */
+const loose = ref(false);
 const searching = ref(false);
 const result = ref<KnowledgeSearchResult | null>(null);
 
@@ -359,6 +378,8 @@ const runSearch = async () => {
     result.value = await searchKnowledge(q, {
       mode: mode.value,
       jobCode: scope.value || undefined,
+      minBm25: loose.value ? -1 : undefined,
+      minVector: loose.value ? -1 : undefined,
     });
   } catch (e) {
     result.value = null;

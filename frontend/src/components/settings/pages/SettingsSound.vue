@@ -158,6 +158,63 @@
       </div>
     </MenuItem>
 
+    <!-- 语音合成：与「高级设置 → 语音合成」共用同一份 settings。
+         这里的开关是房间朗读的总开关；没配后端引擎时走浏览器本地朗读。 -->
+    <MenuItem title="语音合成" size="small">
+      <template #header>
+        <Volume2 :size="20" class="text-rose-400" />
+      </template>
+      <div class="flex w-full flex-col gap-3">
+        <div class="flex items-center justify-between gap-3">
+          <div class="min-w-0">
+            <p class="text-sm text-gray-200">启用语音合成</p>
+            <p class="mt-0.5 text-xs text-gray-400">面试官台词自动朗读</p>
+          </div>
+          <button
+            type="button"
+            role="switch"
+            :aria-checked="store.settings.ttsOn"
+            class="relative h-6 w-10 shrink-0 cursor-pointer rounded-full transition-colors"
+            :class="store.settings.ttsOn ? 'bg-cyan-400/70' : 'bg-white/20'"
+            @click="updateSettings({ ttsOn: !store.settings.ttsOn })"
+          >
+            <span
+              class="absolute top-0.5 left-0.5 h-5 w-5 rounded-full bg-white transition-transform"
+              :class="store.settings.ttsOn ? 'translate-x-4' : 'translate-x-0'"
+            />
+          </button>
+        </div>
+
+        <div class="b2-slider">
+          <span>慢</span>
+          <input
+            v-model.number="ttsSpeed"
+            class="b2-range"
+            type="range"
+            min="0.5"
+            max="2"
+            step="0.05"
+            aria-label="语音合成语速"
+          />
+          <span>快</span>
+        </div>
+
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <span class="text-xs text-gray-400">语速 {{ ttsSpeed.toFixed(2) }}×</span>
+          <div class="flex items-center gap-2">
+            <Button type="big" @click="testSpeech">试听</Button>
+            <button
+              type="button"
+              class="cursor-pointer border-none bg-transparent text-xs text-cyan-300 transition-colors hover:text-cyan-200"
+              @click="setTab('advance')"
+            >
+              引擎与音色（高级设置）→
+            </button>
+          </div>
+        </div>
+      </div>
+    </MenuItem>
+
     <!-- 背景音乐设置 -->
     <MenuItem title="背景音乐设置">
       <template #header>
@@ -331,11 +388,13 @@ import {
   Square,
   Trash2,
   Trophy,
+  Volume2,
   Wind,
 } from "@lucide/vue";
 import { Button } from "../../base";
 import { MenuItem, MenuPage } from "../../ui";
 import { notify, persist, store, updateSettings } from "../../../store/appStore";
+import { setTab } from "../../../store/settingsUi";
 import type { AmbientTrack } from "../../../types/domain";
 
 // ========== 音量（原版 audio.characterVolume 等） ==========
@@ -359,6 +418,28 @@ const ambientVolume = computed({
   get: () => store.settings.volumeAmbient,
   set: (v: number) => updateSettings({ volumeAmbient: v }),
 });
+
+// ========== 语音合成（TTS）==========
+// 与「高级设置 → 语音合成」共用 store.settings 的同一份字段：
+// 这里是房间朗读的总开关 + 语速，引擎/音色细节留给高级设置页。
+const ttsSpeed = computed({
+  get: () => store.settings.ttsSpeed,
+  set: (v: number) => updateSettings({ ttsSpeed: v }),
+});
+
+/** 试听：直接走浏览器本地朗读，不依赖后端 TTS 引擎是否配置完成。 */
+function testSpeech() {
+  if (typeof window === "undefined" || !("speechSynthesis" in window)) {
+    notify("当前浏览器不支持本地朗读");
+    return;
+  }
+  window.speechSynthesis.cancel();
+  const utterance = new SpeechSynthesisUtterance("你好，我是本次面试的面试官，现在开始面试。");
+  utterance.lang = "zh-CN";
+  utterance.rate = Math.min(2, Math.max(0.5, ttsSpeed.value));
+  window.speechSynthesis.speak(utterance);
+  notify(store.settings.ttsOn ? "正在试听语音合成" : "已试听（记得打开上方开关才会在房间自动朗读）");
+}
 
 // ========== 输出音频设备 ==========
 interface OutputDevice {
