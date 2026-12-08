@@ -47,6 +47,7 @@ import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.web.server.ResponseStatusException;
 
+import java.time.Duration;
 import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Set;
@@ -484,7 +485,26 @@ public class InterviewEngine {
                 script == null ? null : script.getCode(),
                 interviewer == null ? null : interviewer.getCode(),
                 session.getStartedAt(),
-                session.getEndedAt());
+                session.getEndedAt(),
+                (int) messageRepository.countPlayerAnswers(session.getId()),
+                durationMinutes(session));
+    }
+
+    /**
+     * 本场时长（分钟）。未结束返回 null，不让记录页把「还在进行」显示成 0 分钟。
+     *
+     * <p>用 {@link Duration#toMinutes()} 截断而不是四舍五入：59 秒是 0 分钟，
+     * 前端据此显示「&lt;1 分钟」——四舍五入会把它显示成 1 分钟，比 0 更不准确。
+     * 负数（脏数据：endedAt 早于 startedAt）按 0 返回，不抛异常。
+     */
+    private static Integer durationMinutes(InterviewSession session) {
+        LocalDateTime start = session.getStartedAt();
+        LocalDateTime end = session.getEndedAt();
+        if (start == null || end == null) {
+            return null;
+        }
+        long minutes = Duration.between(start, end).toMinutes();
+        return (int) Math.max(0, minutes);
     }
 
     // ───────────────────────── 内部工具 ─────────────────────────

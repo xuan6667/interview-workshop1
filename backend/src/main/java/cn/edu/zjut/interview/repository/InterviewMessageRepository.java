@@ -24,6 +24,28 @@ public interface InterviewMessageRepository extends JpaRepository<InterviewMessa
     /** 统计「候选人真正说的话」：旁白 / 剧情提示也借用 role=user，必须按 msgType 排掉。 */
     long countBySessionIdAndRoleAndMsgType(Long sessionId, String role, String msgType);
 
+    /**
+     * 候选人的有效回答条数（面试记录卡片的「N 题」用它）。
+     *
+     * <p>为什么要一条 SQL 而不是「总 user 行 − narration − plot」三次查询：
+     * 记录页一次列几十场，每场三次往返会变成 N+1。这里把三个排除条件
+     * 收进一条语句，一次查完。
+     *
+     * <p>排除规则与 {@code SummaryService.isPromptLine} 保持同一口径：
+     * <ul>
+     *   <li>{@code msg_type} 为 {@code narration} / {@code plot}（引擎借用 user 角色落库的旁白与剧情提示）</li>
+     *   <li>正文以 {@code {旁白:} 开头（历史数据可能没写 msg_type，但信封还在）</li>
+     * </ul>
+     */
+    @Query("""
+            select count(m) from InterviewMessage m
+            where m.sessionId = :sessionId
+              and m.role = 'user'
+              and (m.msgType is null or (m.msgType <> 'narration' and m.msgType <> 'plot'))
+              and (m.content is null or m.content not like '{旁白:%')
+            """)
+    long countPlayerAnswers(@Param("sessionId") Long sessionId);
+
     /** 当前最大 seq；空场次返回 0，省掉一次 null 判断。 */
     @Query("select coalesce(max(m.seq), 0) from InterviewMessage m where m.sessionId = :sessionId")
     int findMaxSeqBySessionId(@Param("sessionId") Long sessionId);

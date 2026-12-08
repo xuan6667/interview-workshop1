@@ -108,7 +108,7 @@
             </template>
             <template v-else>
               <span class="text-2xl font-bold text-[#79d9ff]">{{ r.score }} 分</span>
-              <span class="text-xs text-white/50">{{ r.questions.length }} 题 · {{ minutes(r.duration) }} 分钟</span>
+              <span class="text-xs text-white/50">{{ questionCountText(r) }} 题 · {{ durationText(r) }}</span>
             </template>
           </div>
 
@@ -564,6 +564,44 @@ function personaShort(name: string): string {
 function minutes(duration: string): string {
   const m = duration.match(/(\d+)\s*分/);
   return m ? m[1] : "0";
+}
+
+/**
+ * 卡片上的「N 题」。
+ *
+ * <p>后端场次用 `summary.questionCount`（候选人的有效回答条数，后端已排掉旁白与
+ * 剧情提示）；本地老存档没有这个字段，退回按逐题复盘条数。
+ *
+ * <p>为什么要分两条路：本地存档是「历史遗留的浏览器数据」，其 `questions` 是
+ * 逐题复盘（真的等于题数）；而后端场次的 `questions` 在 `toRecord` 里恒为空数组
+ * （逐题数据要按 ?sid= 去报告页拉），直接读它会让所有后端场次都显示 0 题。
+ */
+function questionCountText(r: InterviewRecord): string {
+  if (isRemote(r)) {
+    const count = remoteSummaries.get(r.id)?.questionCount;
+    return count == null ? "-" : String(count);
+  }
+  return String(r.questions.length);
+}
+
+/**
+ * 卡片上的时长。
+ *
+ * <p>后端场次用 `summary.durationMinutes`（startedAt → endedAt 截断到分钟）；
+ * 本地老存档退回解析 `duration` 字符串（形如「12 分钟」）。
+ *
+ * <p>不足 1 分钟显示「&lt;1 分钟」而不是「0 分钟」：30 秒的场次确实是 0 分钟，
+ * 但看起来像出错。没开始/没结束（null）显示「-」，不谎报。
+ */
+function durationText(r: InterviewRecord): string {
+  if (isRemote(r)) {
+    const minutesValue = remoteSummaries.get(r.id)?.durationMinutes;
+    if (minutesValue == null) return "-";
+    return minutesValue < 1 ? "<1 分钟" : `${minutesValue} 分钟`;
+  }
+  const parsed = Number(minutes(r.duration));
+  if (!Number.isFinite(parsed)) return "-";
+  return parsed < 1 ? "<1 分钟" : `${parsed} 分钟`;
 }
 
 function excerpt(r: InterviewRecord): string {

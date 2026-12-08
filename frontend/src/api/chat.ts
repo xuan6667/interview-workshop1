@@ -464,6 +464,10 @@ export interface SessionSummary {
   interviewerCode: string;
   startedAt: string | null;
   endedAt: string | null;
+  /** 候选人有效回答条数（排除旁白 / 剧情提示）；后端算好直接给 */
+  questionCount?: number | null;
+  /** 本场时长（分钟，截断取整）；未结束的场次为 null，不足 1 分钟为 0 */
+  durationMinutes?: number | null;
 }
 
 /** 结束场次并取回后端算出的总分（规格 S5 改动 4）。 */
